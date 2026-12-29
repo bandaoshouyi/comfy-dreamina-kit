@@ -1,0 +1,9 @@
+# Local runtime data, logs, generated outputs and secrets
+outputs/
+runs/
+*.local.json
+config.local.json
+*.log
+.env
+.DS_Store
+Thumbs.db

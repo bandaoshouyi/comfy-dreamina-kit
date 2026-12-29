@@ -29,15 +29,17 @@
 
 最终行为（当前代码）：
 
-- 默认 `-Variant full` **始终使用仓库内置固定版本官方完整版模板**，不会自动读取 ComfyUI `user/default/workflows` 下的本地保存工作流。
-- 只有显式 `-WorkflowPath <路径>` 才使用自定义工作流；只有显式 `-Aspect` / `-Megapixels` 才覆盖画幅/像素。
-- 实测（未传任何覆盖，本机 `D:\ComfyUI\user\default\workflows` 为空）：
-  - 完整版文生图：`source_workflow=<repo>\workflows\image_qwen_image_2_1_t2i.json`；API 预览确认 `UNET=qwen_image_2.1_int8_convrot.safetensors`、`steps=25`、`cfg=1`、`euler/simple`、`aspect=1:1`、`megapixels=1`、`multiple=8`；实际输出 **1024×1024**，耗时约 22 秒。
-  - 完整版图像编辑：`source_workflow=...\workflows\image_qwen_image_2_1_image_edit.json`；API 预览确认完整版 `UNET`、`steps=25`、`cfg=1`、`euler/simple`；输出 1024×1024（跟随主输入图），耗时约 63 秒；双图接线正常（传入主图时第二参考复用主图）。
+- 模型选择策略：**未指定模型时默认 `-Variant turbo`（固定 8 步）**；细节/精度不够或明确要求时再选 `-Variant full`（官方默认 25 步/1MP），并可用 `-Megapixels` 提高分辨率、用 `-Steps` 提高完整版步数。
+- 两种模式的默认模板都使用仓库内置固定版本官方模板，**不会自动读取 ComfyUI `user/default/workflows` 下的本地保存工作流**。只有显式 `-WorkflowPath <路径>` 才使用自定义工作流。
+- 实测（本机 `D:\ComfyUI\user\default\workflows` 为空）：
+  - 不传 `-Variant`，默认 Turbo 文生图：`source_workflow=<repo>\workflows\image_qwen_image_2_1_turbo_t2i.json`；API 预览确认 `UNET=qwen_image_2.1_turbo_int8_convrot.safetensors`、使用固定 `ManualSigmas=1.0,...,0`、没有 `KSampler` 可调 steps；实际输出 1024×1024，耗时约 14 秒。
+  - 不传 `-Variant`，默认 Turbo 图像编辑：`source_workflow=<repo>\workflows\image_qwen_image_2_1_turbo_image_edit.json`；固定 8 步、输出 1024×1024（跟随主输入图），耗时约 21 秒。
+  - 显式 Turbo + `-Steps 40`：正确拒绝并提示 Turbo 固定 8 步、不能调步数（退出码 1）。
+  - `-Variant full` 官方默认：文生图 25 步、CFG 1、euler/simple、1:1/1MP/8 倍数，输出 1024×1024，耗时约 22 秒；完整版编辑 25 步、输出 1024×1024（跟随主输入图），耗时约 63 秒；双图接线正常。
+  - `-Variant full -Steps 30`：API 预览确认完整版 `steps=30`、`cfg=1`，生成成功，耗时约 25 秒。
   - `scripts/verify.ps1`：6 个模型文件、4 个内置模板全部 PASS，`RESULT: PASS`。
-- `-Variant turbo` 保留内置官方 Turbo 模板（固定 8 步 `ManualSigmas`，Turbo 无 `steps` 可调字段；文生图默认 1MP/1:1），回归测试通过。
 
-说明：完整版官方默认模板为 25 步、CFG 1、euler/simple、1MP；之前测试过的 40 步 / 4MP / 2048×2048 属于已删除的自定义工作流行为。现在默认稳定回到官方默认参数。
+说明：完整版官方默认模板为 25 步、CFG 1、euler/simple、1MP；之前测试过的 40 步 / 4MP / 2048×2048 属于已删除的自定义工作流行为或显式覆盖。当前默认策略是“默认 Turbo，细节不够再升级完整版/精度/步数”。
 
 ## 尚未验证 / 限制
 

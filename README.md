@@ -22,15 +22,15 @@ scripts/bridge.ps1  ── 改工作流参数 ──▶ comfy run（本机 Comfy
       └──────── dreamina-canvas resource upload / node create image ──▶ 即梦画布
 ```
 
-支持两种模式，默认使用完整版 Qwen Image 2.1（`-Variant full`），也保留 Turbo 快速版（`-Variant turbo`）：
+支持两种模式。**未指定模型时默认优先使用 Turbo 快速版（固定 8 步）**；只有细节/精度不够或明确要求时，再切到完整版 Qwen Image 2.1（`-Variant full`），并可提高分辨率或步数。
 
 | 模式 | 引擎 | 说明 |
 | --- | --- | --- |
-| `-Kind t2i` | Qwen Image 2.1 完整版（默认，仓库内置官方模板） | 文生图；使用 ComfyUI 官方默认参数：**25 步、CFG 1、euler/simple、1MP（1:1 约 1024×1024）** |
-| `-Kind edit` | Qwen Image 2.1 完整版（默认，仓库内置官方模板） | 指令编辑；官方默认 25 步、CFG 1，输出尺寸跟随主输入图；支持主输入图及可选第二参考图 |
-| `-Kind t2i/edit -Variant turbo` | Qwen Image 2.1 Turbo | 固定 8 步 `ManualSigmas`，速度快；Turbo 没有可调步数 |
+| `-Kind t2i`（默认 `-Variant turbo`） | Qwen Image 2.1 Turbo | 首选快速版：固定 **8 步**、CFG 1、1:1/1MP（约 1024×1024）；**Turbo 不能调步数** |
+| `-Kind edit`（默认 `-Variant turbo`） | Qwen Image 2.1 Turbo Image Edit | 首选快速版：固定 **8 步**，输出跟随主输入图；单图编辑 |
+| `-Kind t2i/edit -Variant full` | Qwen Image 2.1 完整版（官方默认模板） | 细节/精度不足时使用：官方默认 **25 步**、CFG 1、euler/simple、文生图 1MP/1:1；可用 `-Steps` 提高步数、`-Megapixels` 提高分辨率，编辑支持可选第二参考图 `-ReferenceImage` |
 
-默认 `-Variant full` **始终使用仓库 `workflows/` 下固定版本的 ComfyUI 官方完整版模板**，参数为官方默认值（25 步、CFG 1、euler/simple、文生图 1MP / 1:1），不会自动读取你本地新增或修改过的已保存工作流，避免参数漂移。需要自定义工作流或自定义参数时，请把对应 JSON 路径传给 `-WorkflowPath <路径>`。
+无论 Turbo 还是完整版，默认都**始终使用仓库 `workflows/` 下固定版本的 ComfyUI 官方模板**，不会自动读取你本地新增或修改过的已保存工作流，避免参数漂移。需要其他自定义工作流时，请把对应 JSON 路径传给 `-WorkflowPath <路径>`。
 
 ## 环境要求
 
@@ -118,11 +118,13 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bridge.ps1 `
   -Title "阅读角落"
 ```
 
-`-Aspect` 支持：`1:1`、`3:4`、`2:3`、`4:3`、`3:2`、`16:9`、`9:16`、`21:9`。**不传 `-Aspect` / `-Megapixels` 时沿用所选工作流的自身设置**：默认完整版官方模板为 1:1、1MP、8 倍数；如果显式传 `-WorkflowPath` 指向自定义工作流，则保留该自定义工作流的原值。只有显式传入才覆盖对应字段。
+`-Aspect` 支持：`1:1`、`3:4`、`2:3`、`4:3`、`3:2`、`16:9`、`9:16`、`21:9`。**不传 `-Aspect` / `-Megapixels` 时沿用所选工作流的自身设置**（Turbo 与完整版官方模板默认都是 1:1、1MP、8 倍数）；只有显式传入才覆盖对应字段。
 
 其他可选参数：
 
-- `-Variant full|turbo`：默认 `full`（官方默认完整版模板，25 步/1MP）；`-Variant turbo` 走内置 Turbo 模板（固定 8 步/1MP）
+- `-Variant turbo|full`：默认 `turbo`（固定 8 步/1MP，优先使用）；`-Variant full` 切到完整版官方模板（25 步/1MP，可按需加精度/步数）
+- `-Steps <N>`：仅完整版可调，覆盖保存工作流的步数（例如细修人物/手部时用 `-Variant full -Steps 40`）；Turbo 固定 8 步，传 `-Steps` 会直接报错提示改用完整版
+- `-Megapixels <N>`：文生图精度/分辨率，例如完整版 `-Megapixels 4` 可得到约 2048×2048；Turbo 也可提高像素但步数仍固定 8
 - `-WorkflowPath <路径>`：指定任意兼容的 ComfyUI 工作流文件覆盖默认选择
 - `-Megapixels 1`：强制降为 1MP 做快速测试（仅在显式传入时生效）
 

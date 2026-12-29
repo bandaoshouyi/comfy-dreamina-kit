@@ -44,7 +44,7 @@
 
 先确认用户已给目标画布 ID（`projectId`）；没给就询问，或让用户提供已有画布 ID。不要猜测 ID。仅本地生成时使用 `-LocalOnly`。
 
-默认使用仓库内置的官方完整版 Qwen Image 2.1 模板（`-Variant full`），使用 ComfyUI 官方默认参数：25 步、CFG 1、euler/simple、1:1/1MP。它不会自动读取本地已保存的工作流；只有显式传 `-WorkflowPath <路径>` 才使用自定义工作流，只有显式传 `-Aspect` / `-Megapixels` 才覆盖画幅/像素。`-Variant turbo` 使用固定 8 步的 Turbo 模板。
+模型选择策略：**用户未指定模型时优先用默认 Turbo（`-Variant turbo`，固定 8 步）**，速度快。只有在结果细节/精度不够、需要修复杂纹理或用户明确要求高质量时，才改用完整版 `-Variant full`（官方默认 25 步/1MP）；需要时可加 `-Megapixels <N>` 提高文生图分辨率，或用 `-Steps <N>` 增加完整版步数（例如 40），也可以显式传 `-WorkflowPath <路径>` 使用自定义工作流。Turbo 不能调步数。两种默认模板都不会自动读取本地已保存工作流。
 
 ### 文生图
 
@@ -62,7 +62,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bridge.ps1 `
   -ProjectId "<画布ID>" -Title "<图片标题>"
 ```
 
-如果用户要求完整版多参考图编辑，可额外加 `-ReferenceImage "<第二张图绝对路径>"`。需要快速预览版时加 `-Variant turbo`（固定 8 步，不能调步数）。
+如果用户要求完整版多参考图编辑，可额外加 `-ReferenceImage "<第二张图绝对路径>"`。如果 Turbo 结果细节不够，切换 `-Variant full` 并按需加 `-Steps` / `-Megapixels`；不要默认直接用更慢的完整版。
 
 执行要点：
 

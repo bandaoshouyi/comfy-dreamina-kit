@@ -4,9 +4,10 @@ param(
     [Parameter(Mandatory = $true)][string]$Prompt,
     [string]$ProjectId = '',
     [string]$Title = '',
-    [ValidateSet('full', 'turbo')][string]$Variant = 'full',
+    [ValidateSet('full', 'turbo')][string]$Variant = 'turbo',
     [string]$Aspect = '',
     [double]$Megapixels = 0,
+    [int]$Steps = 0,
     [string]$InputImage = '',
     [string]$ReferenceImage = '',
     [string]$OutputDir = '',
@@ -57,6 +58,7 @@ function Resolve-BridgeWorkflow {
         [Parameter(Mandatory = $true)][string]$OutputPath,
         [string]$Aspect = '',
         [double]$Megapixels = 0,
+        [int]$Steps = 0,
         [string]$UploadedImageName = '',
         [string]$UploadedReferenceName = ''
     )
@@ -71,6 +73,15 @@ function Resolve-BridgeWorkflow {
     # "resolution" (index 0) and stores "prompt" at index 1.
     $promptIndex = if ($Kind -eq 'edit') { 1 } else { 0 }
     Set-BridgeWidget -Node $promptNode -Index $promptIndex -Name 'prompt' -Value $Prompt
+    if ($Steps -gt 0) {
+        $named = $promptNode.widgets_values_named
+        if (-not $named -or ($named.PSObject.Properties.Name -notcontains 'steps')) {
+            throw 'The selected workflow has no adjustable steps field (Turbo uses a fixed 8-step ManualSigmas schedule). Use -Variant full or a custom full workflow to raise steps.'
+        }
+        $namedKeys = @($named.PSObject.Properties.Name)
+        $stepsIndex = [Array]::IndexOf($namedKeys, 'steps')
+        Set-BridgeWidget -Node $promptNode -Index $stepsIndex -Name 'steps' -Value $Steps
+    }
 
     if ($Kind -eq 't2i') {
         $resNode = $json.nodes | Where-Object { [int]$_.id -eq 13 } | Select-Object -First 1
@@ -169,6 +180,10 @@ function Invoke-BridgeMain {
     }
     if (-not [string]::IsNullOrWhiteSpace($Aspect)) { $null = Get-KitAspectOption -Aspect $Aspect }
     if ($Megapixels -lt 0) { throw 'Megapixels must be zero (keep workflow value) or a positive number.' }
+    if ($Steps -lt 0) { throw 'Steps must be zero (keep workflow value) or a positive number.' }
+    if ($Steps -gt 0 -and $Variant -eq 'turbo') {
+        throw 'Turbo uses a fixed 8-step ManualSigmas schedule and cannot change steps. Use -Variant full (optionally with -Steps) or pass a custom full workflow via -WorkflowPath.'
+    }
 
     $comfy = $null
     if ($config -and $config.comfyExe -and (Test-Path -LiteralPath $config.comfyExe)) { $comfy = [string]$config.comfyExe }
@@ -240,7 +255,7 @@ function Invoke-BridgeMain {
     $stderrLog = Join-Path $runDir "$baseName.stderr.log"
 
     Resolve-BridgeWorkflow -TemplatePath $WorkflowPath -Kind $Kind -Prompt $Prompt -OutputPath $preparedPath `
-        -Aspect $Aspect -Megapixels $Megapixels -UploadedImageName $uploadedImageName -UploadedReferenceName $uploadedReferenceName
+        -Aspect $Aspect -Megapixels $Megapixels -Steps $Steps -UploadedImageName $uploadedImageName -UploadedReferenceName $uploadedReferenceName
     Write-KitLog "Prepared workflow: $preparedPath" 'INFO'
 
     $comfyArgs = @()

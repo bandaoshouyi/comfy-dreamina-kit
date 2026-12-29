@@ -19,9 +19,8 @@ description: 可选的 comfy-dreamina-kit 运行与部署入口。当用户希�
 
 - 用户要**从零部署/修复环境** → 运行 `.\scripts\bootstrap.ps1`（只支持 Windows）。需要即梦浏览器授权时停下，让用户完成 `dreamina-canvas auth login`，并按其官方说明使用 `auth wait`；不要循环 `auth status` 或索取 Token。
 - 用户要**验证环境** → 运行 `.\scripts\verify.ps1`（只读，不生成、不上传）。只有 `RESULT: PASS` 才算通过。
-- 用户要**生成图片并放到即梦画布** → 运行 `.\scripts\bridge.ps1 -Kind t2i -Prompt "<提示词>" -ProjectId "<画布ID>" -Title "<标题>"`。默认使用仓库内置的官方完整版 Qwen 2.1 模板（25 步、CFG 1、1:1/1MP）；不会自动读取本地已保存工作流，自定义需显式 `-WorkflowPath`，只有显式传 `-Aspect` 或 `-Megapixels` 才覆盖画幅/像素。
-- 用户要**编辑已有图片并放到即梦画布** → 运行 `.\scripts\bridge.ps1 -Kind edit -InputImage "<输入图绝对路径>" -Prompt "<编辑指令>" -ProjectId "<画布ID>" -Title "<标题>"`；完整版支持可选 `-ReferenceImage "<第二张图>"`。
-- 需要快速版才加 `-Variant turbo`（固定 8 步，不能调步数）。
+- 用户要**生成图片并放到即梦画布** → 运行 `.\scripts\bridge.ps1 -Kind t2i -Prompt "<提示词>" -ProjectId "<画布ID>" -Title "<标题>"`。**未指定模型时默认 Turbo（固定 8 步、1:1/1MP）**；只有细节/精度不够或用户明确要求时才加 `-Variant full`（官方默认 25 步），并按需加 `-Megapixels` / `-Steps`。Turbo 不能调步数。默认不读取本地已保存工作流，自定义需显式 `-WorkflowPath`。
+- 用户要**编辑已有图片并放到即梦画布** → 运行 `.\scripts\bridge.ps1 -Kind edit -InputImage "<输入图绝对路径>" -Prompt "<编辑指令>" -ProjectId "<画布ID>" -Title "<标题>"`，默认 Turbo 固定 8 步；需要更高质量时加 `-Variant full`（可按需 `-Steps`，完整版支持可选 `-ReferenceImage "<第二张图>"`）。
 - 只生成、不上传 → 加 `-LocalOnly`，不需要 `ProjectId`。
 
 ## 规则

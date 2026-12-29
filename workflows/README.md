@@ -4,10 +4,10 @@
 
 | 文件 | 来源 | 用途与默认参数 |
 | --- | --- | --- |
-| `image_qwen_image_2_1_t2i.json` | `templates/image_qwen_image_2_1_t2i.json` | 完整版 Qwen Image 2.1 文生图：25 步、CFG 1、euler/simple、1:1、1MP、8 倍数（约 1024×1024） |
-| `image_qwen_image_2_1_image_edit.json` | `templates/image_qwen_image_2_1_image_edit.json` | 完整版 Qwen Image 2.1 指令编辑：25 步、CFG 1、euler/simple；输出尺寸跟随主输入图（含主图 470 + 第二参考图 475） |
-| `image_qwen_image_2_1_turbo_t2i.json` | `templates/image_qwen_image_2_1_turbo_t2i.json` | Qwen Image 2.1 Turbo 文生图：固定 8 步 `ManualSigmas`、1MP/1:1 |
-| `image_qwen_image_2_1_turbo_image_edit.json` | `templates/image_qwen_image_2_1_turbo_image_edit.json` | Qwen Image 2.1 Turbo 单图指令编辑：固定 8 步、输出跟随输入图尺寸 |
+| `image_qwen_image_2_1_turbo_t2i.json` | `templates/image_qwen_image_2_1_turbo_t2i.json` | **默认首选** Turbo 文生图：固定 8 步 `ManualSigmas`、CFG 1、1MP/1:1（约 1024×1024） |
+| `image_qwen_image_2_1_turbo_image_edit.json` | `templates/image_qwen_image_2_1_turbo_image_edit.json` | **默认首选** Turbo 单图指令编辑：固定 8 步、输出跟随输入图尺寸 |
+| `image_qwen_image_2_1_t2i.json` | `templates/image_qwen_image_2_1_t2i.json` | `-Variant full` 完整版文生图：官方默认 25 步、CFG 1、euler/simple、1:1、1MP、8 倍数；可用 `-Steps`/`-Megapixels` 提高 |
+| `image_qwen_image_2_1_image_edit.json` | `templates/image_qwen_image_2_1_image_edit.json` | `-Variant full` 完整版指令编辑：官方默认 25 步、CFG 1、euler/simple；输出尺寸跟随主输入图（含主图 470 + 第二参考图 475）；可用 `-Steps` 提高步数 |
 
 - 固定上游提交：`0b7d926a3ea5e40a26e930dae06813d79c572b45`（记录在 `UPSTREAM_COMMIT.txt`）
 - 许可：MIT，原始许可文本见 `LICENSE.workflow_templates`
@@ -18,8 +18,8 @@
 `scripts/bridge.ps1` 默认行为：
 
 1. 传了 `-WorkflowPath <文件>` → 使用该工作流文件，并保留文件中的参数
-2. 否则 `-Variant full`（默认）→ 本目录官方完整版模板
-3. 否则 `-Variant turbo` → 本目录官方 Turbo 模板
+2. 否则 `-Variant turbo`（默认）→ 本目录官方 Turbo 模板（固定 8 步）
+3. 否则 `-Variant full` → 本目录官方完整版模板（默认 25 步/1MP，可加 `-Steps` / `-Megapixels`）
 
 **默认不会自动读取 ComfyUI `user/default/workflows` 下本地保存的工作流**，以免本地实验参数（例如改成 40 步、4MP）悄悄影响默认生成。需要自定义工作流时请显式传 `-WorkflowPath <路径>`。
 
@@ -35,7 +35,7 @@
 - 节点 `459`：Qwen Image 2.1 子图实例
   - t2i：`widgets_values[0]` = `prompt`
   - edit：`widgets_values[0]` = `resolution`，`widgets_values[1]` = `prompt`
-  - `steps`、`cfg`、`scheduler`、`seed`、模型名等采样参数由所选工作流文件原样保留，桥接不修改
+  - `steps`、`cfg`、`scheduler`、`seed`、模型名等采样参数默认原样保留；只有显式传 `-Steps` 时才覆盖 `steps`
 - 节点 `470`：`LoadImage` 主输入图（edit）
 - 节点 `475`：`LoadImage` 第二参考图（仅完整版 edit；传入 `-ReferenceImage` 时写入第二张图，否则复用主图）
 - 节点 `461`：`SaveImageAdvanced`（输出节点；`comfy run --output-node-ids 461` 会跳过仅用于预览比较的 `ImageCompare` 节点）

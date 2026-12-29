@@ -1,35 +1,33 @@
 # 工作流模板
 
-本目录包含来自 ComfyUI 官方模板仓库的固定版本工作流，作为 `scripts/bridge.ps1` 的默认/回退模板：
+本目录包含来自 ComfyUI 官方模板仓库 `Comfy-Org/workflow_templates` 的固定版本工作流，作为 `scripts/bridge.ps1` 的默认模板；参数保持官方默认值，不包含本机自定义修改。
 
-| 文件 | 来源 | 用途 |
+| 文件 | 来源 | 用途与默认参数 |
 | --- | --- | --- |
-| `image_qwen_image_2_1_t2i.json` | [Comfy-Org/workflow_templates](https://github.com/Comfy-Org/workflow_templates) `templates/image_qwen_image_2_1_t2i.json` | 完整版 Qwen Image 2.1 文生图（回退模板，官方默认 25 步/1MP，可在 ComfyUI 中修改保存） |
-| `image_qwen_image_2_1_image_edit.json` | 同上 `templates/image_qwen_image_2_1_image_edit.json` | 完整版 Qwen Image 2.1 指令编辑（回退模板，含主图 470 + 第二参考图 475） |
-| `image_qwen_image_2_1_turbo_t2i.json` | 同上 `templates/image_qwen_image_2_1_turbo_t2i.json` | Qwen Image 2.1 Turbo 文生图（固定 8 步 `ManualSigmas`） |
-| `image_qwen_image_2_1_turbo_image_edit.json` | 同上 `templates/image_qwen_image_2_1_turbo_image_edit.json` | Qwen Image 2.1 Turbo 单图指令编辑（固定 8 步） |
+| `image_qwen_image_2_1_t2i.json` | `templates/image_qwen_image_2_1_t2i.json` | 完整版 Qwen Image 2.1 文生图：25 步、CFG 1、euler/simple、1:1、1MP、8 倍数（约 1024×1024） |
+| `image_qwen_image_2_1_image_edit.json` | `templates/image_qwen_image_2_1_image_edit.json` | 完整版 Qwen Image 2.1 指令编辑：25 步、CFG 1、euler/simple；输出尺寸跟随主输入图（含主图 470 + 第二参考图 475） |
+| `image_qwen_image_2_1_turbo_t2i.json` | `templates/image_qwen_image_2_1_turbo_t2i.json` | Qwen Image 2.1 Turbo 文生图：固定 8 步 `ManualSigmas`、1MP/1:1 |
+| `image_qwen_image_2_1_turbo_image_edit.json` | `templates/image_qwen_image_2_1_turbo_image_edit.json` | Qwen Image 2.1 Turbo 单图指令编辑：固定 8 步、输出跟随输入图尺寸 |
 
 - 固定上游提交：`0b7d926a3ea5e40a26e930dae06813d79c572b45`（记录在 `UPSTREAM_COMMIT.txt`）
 - 许可：MIT，原始许可文本见 `LICENSE.workflow_templates`
 - 下载镜像：`https://cdn.jsdelivr.net/gh/Comfy-Org/workflow_templates@<commit>/templates/<file>`
 
-## 完整版优先读取 ComfyUI 保存的工作流
+## 模板选择规则
 
-运行 `bridge.ps1`（默认 `-Variant full`）时，按以下顺序寻找模板：
+`scripts/bridge.ps1` 默认行为：
 
-1. 显式 `-WorkflowPath <文件>`
-2. 当前 ComfyUI 工作区中保存的工作流：
-   - `<ComfyUI>\user\default\workflows\image_qwen_image_2_1_t2i.json`
-   - `<ComfyUI>\user\default\workflows\image_qwen_image_2_1_image_edit.json`
-3. 本目录内置的官方完整版回退模板
+1. 传了 `-WorkflowPath <文件>` → 使用该工作流文件，并保留文件中的参数
+2. 否则 `-Variant full`（默认）→ 本目录官方完整版模板
+3. 否则 `-Variant turbo` → 本目录官方 Turbo 模板
 
-因此你在 ComfyUI 中修改并保存的参数（例如 40 步、CFG、4MP、32 倍数、种子、模型文件等）会原样带入生成。**`bridge.ps1` 只有在显式传 `-Aspect` 或 `-Megapixels` 时才覆盖完整版文生图的对应字段；不传就保持保存值。**
+**默认不会自动读取 ComfyUI `user/default/workflows` 下本地保存的工作流**，以免本地实验参数（例如改成 40 步、4MP）悄悄影响默认生成。需要自定义工作流时请显式传 `-WorkflowPath <路径>`。
 
-`-Variant turbo` 使用本目录的两个 Turbo 内置模板，固定 8 步 `ManualSigmas`，没有可调 `steps` 字段。
+`bridge.ps1` 只有在显式传 `-Aspect` 或 `-Megapixels` 时才改写完整版文生图纸 `13` 的对应字段；不传则使用所选工作流里的原值。
 
 ## 桥接脚本如何改工作流
 
-`bridge.ps1` 不会修改原始保存的工作流；它读取模板、修改运行输入，并写入 `%LOCALAPPDATA%\comfy-dreamina-kit\runs\*.workflow.json` 后交给 `comfy run`。
+`bridge.ps1` 不会修改原始模板文件；它读取模板、修改运行输入，并写入 `%LOCALAPPDATA%\comfy-dreamina-kit\runs\*.workflow.json` 后交给 `comfy run`。
 
 当前模板中的重要节点：
 
@@ -37,7 +35,7 @@
 - 节点 `459`：Qwen Image 2.1 子图实例
   - t2i：`widgets_values[0]` = `prompt`
   - edit：`widgets_values[0]` = `resolution`，`widgets_values[1]` = `prompt`
-  - 完整版额外暴露了 `steps`、`cfg`、`scheduler` 等采样参数；桥接不修改这些字段
+  - `steps`、`cfg`、`scheduler`、`seed`、模型名等采样参数由所选工作流文件原样保留，桥接不修改
 - 节点 `470`：`LoadImage` 主输入图（edit）
 - 节点 `475`：`LoadImage` 第二参考图（仅完整版 edit；传入 `-ReferenceImage` 时写入第二张图，否则复用主图）
 - 节点 `461`：`SaveImageAdvanced`（输出节点；`comfy run --output-node-ids 461` 会跳过仅用于预览比较的 `ImageCompare` 节点）
@@ -57,4 +55,4 @@
 
 ## 提示词增强器
 
-所有官方模板的提示词增强器默认关闭（`refine_prompt=false`）。如果已在 ComfyUI 保存的工作流里打开 `refine_prompt`/`thinking`，桥接脚本不会改动它们，会按保存值运行。
+官方模板的提示词增强器默认关闭（`refine_prompt=false`）。如果通过 `-WorkflowPath` 指定了打开了 `refine_prompt`/`thinking` 的自定义工作流，桥接脚本不会改动这些字段，会按该文件的值运行。

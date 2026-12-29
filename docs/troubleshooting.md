@@ -76,13 +76,15 @@ comfy logs
 
 本仓库固定版本的官方模板同时包含 `widgets_values` 与 `widgets_values_named`，`bridge.ps1` 已同步修改两者，并针对 t2i 与 edit 使用了正确的提示词索引。若报 `Template does not contain ...` 或节点校验错误，可能是模板文件被替换/改坏：用 `git status` 检查 `workflows/`，通过 `git checkout -- workflows/` 恢复固定版本。
 
-## 8.1 完整版为什么输出 1024 而不是 2048？
+## 8.1 完整版默认是多少步、输出多大？
 
-完整版（`-Variant full`，默认）会读取 ComfyUI 保存的工作流并保留其参数。只要不显式传 `-Aspect` / `-Megapixels`，保存的 1:1、4MP、32 倍数、40 步就会原样生效，输出为 2048×2048。
+从 2026-12-30 起，默认 `-Variant full` **不再自动读取 ComfyUI 本地保存的工作流**，而是使用仓库内置的固定版本官方完整版模板，参数即 ComfyUI 官方默认值：
 
-只有显式传了 `-Megapixels 1`（或把保存的工作流改为 1MP）才会得到约 1024×1024。快速烟雾测试时曾用 `-Megapixels 1` 覆盖，这是测试参数，不是默认行为。`-Variant turbo` 是固定 8 步的快速版，与完整版 40 步无关。
+- 文生图：25 步、CFG 1、euler/simple、1:1、1MP、8 倍数 → 约 1024×1024
+- 图像编辑：25 步、CFG 1、euler/simple；输出尺寸跟随主输入图（`resolution=0`）
+- 需要更快可选 `-Variant turbo`（固定 8 步）；需要自定义步数/分辨率/提示词增强等工作流时，用 `-WorkflowPath <你的工作流.json>` 显式指定，桥接会保留该文件中的参数（除非同时显式传 `-Aspect` / `-Megapixels`）
 
-查看某次实际提交的模型/步数/分辨率：检查 `%LOCALAPPDATA%\comfy-dreamina-kit\runs\` 下对应 `*.stdout.ndjson` 中的 `prompt_preview`，或直接确认保存的 ComfyUI 工作流中的 `ResolutionSelector`、`steps` 字段。
+如果看到 40 步、4MP、2048×2048 等非默认值，说明用的是自定义工作流或显式覆盖了参数。查看某次实际提交到 ComfyUI 的模型/步数/分辨率：检查 `%LOCALAPPDATA%\comfy-dreamina-kit\runs\` 下对应 `*.stdout.ndjson` 中的 `prompt_preview`。
 
 ## 8.2 完整版编辑的两个输入图怎么用？
 

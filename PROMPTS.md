@@ -63,7 +63,7 @@
 
 请按 README.md 使用 scripts/bridge.ps1 的 -Kind t2i 模式执行；不要使用即梦内置生图。完成后只汇报 prompt_id、图片本地路径、resourceId、nodeId；如果失败请如实说明错误和日志路径。
 
-默认使用完整版 Qwen Image 2.1，会读取 ComfyUI 中保存的完整版工作流并保留其参数（当前保存为 40 步、4MP、2048×2048 直出）。不要额外传 -Aspect 或 -Megapixels，除非我明确要求改变画幅/像素；只有需要快速预览时才加 -Variant turbo（固定 8 步）。
+默认使用仓库内置的官方完整版 Qwen Image 2.1 模板，参数是 ComfyUI 官方默认值（25 步、CFG 1、euler/simple、1:1/1MP，约 1024×1024）。不要额外传 -Aspect 或 -Megapixels，除非我明确要求改变画幅/像素；如果想用我指定的自定义工作流，才加 -WorkflowPath "<路径>"；需要快速预览时才加 -Variant turbo（固定 8 步）。
 ```
 
 ## 5. 部署后图像编辑到即梦画布
@@ -78,7 +78,7 @@
 
 请使用 scripts/bridge.ps1 的 -Kind edit 模式执行，不要使用即梦内置生图，也不要修改除本地生成的临时工作流副本之外的任何文件。完成后只汇报 prompt_id、图片本地路径、resourceId、nodeId；失败时如实说明原因和日志路径。
 
-默认使用完整版 Qwen Image 2.1 编辑工作流并保留我在 ComfyUI 保存的参数（40 步）。如果提供了第二张参考图，可加 -ReferenceImage "<第二张图绝对路径>"；没有提供时不要修改第二参考图设置，桥接会复用主图。
+默认使用仓库内置的官方完整版 Qwen Image 2.1 编辑模板（25 步、CFG 1，输出尺寸跟随主输入图）。如果提供了第二张参考图，可加 -ReferenceImage "<第二张图绝对路径>"；没有提供时桥接会复用主图。只有我明确给出 -WorkflowPath 时才使用自定义工作流。
 ```
 
 ## 6. 只生成本地、不上传（不消耗即梦上传）

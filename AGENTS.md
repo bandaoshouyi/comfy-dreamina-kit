@@ -44,7 +44,7 @@
 
 先确认用户已给目标画布 ID（`projectId`）；没给就询问，或让用户提供已有画布 ID。不要猜测 ID。仅本地生成时使用 `-LocalOnly`。
 
-默认使用完整版 Qwen Image 2.1（`-Variant full`），会读取 ComfyUI 工作流库里保存的完整版工作流并保留其参数（步骤、CFG、分辨率等，用户当前保存为 40 步、4MP、2048×2048 直出）。只有显式传 `-Aspect` / `-Megapixels` 才会覆盖画幅/像素；`-Variant turbo` 使用固定 8 步的 Turbo 模板。
+默认使用仓库内置的官方完整版 Qwen Image 2.1 模板（`-Variant full`），使用 ComfyUI 官方默认参数：25 步、CFG 1、euler/simple、1:1/1MP。它不会自动读取本地已保存的工作流；只有显式传 `-WorkflowPath <路径>` 才使用自定义工作流，只有显式传 `-Aspect` / `-Megapixels` 才覆盖画幅/像素。`-Variant turbo` 使用固定 8 步的 Turbo 模板。
 
 ### 文生图
 

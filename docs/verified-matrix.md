@@ -18,31 +18,33 @@
 
 1. `scripts/bootstrap.ps1` 在本机的幂等重跑：识别已安装的 uv / comfy-cli / comfy-mcp / dreamina-canvas / 模型并复用；写入本地配置；ComfyUI 后台启动成功。
 2. `scripts/verify.ps1`：全部检查项 PASS，`RESULT: PASS`，退出码 0。
-3. `scripts/bridge.ps1 -Kind t2i -Aspect 16:9 -LocalOnly`：本机生成 1376×768 图片并下载到本地。
-4. `scripts/bridge.ps1 -Kind edit -InputImage <本地图片> -LocalOnly`：本机完成指令编辑（窗外景色换成红枫林，室内陈设保持不变），成功下载。
+3. 早期 Turbo 路径 `scripts/bridge.ps1 -Kind t2i -Variant turbo -Aspect 16:9 -LocalOnly`：本机生成 1376×768 图片并下载到本地。
+4. 早期 Turbo 路径 `scripts/bridge.ps1 -Kind edit -Variant turbo -InputImage <本地图片> -LocalOnly`：本机完成指令编辑（窗外景色换成红枫林，室内陈设保持不变），成功下载。
 5. `scripts/bridge.ps1 -Kind t2i -ProjectId <画布项目> -Title "Bridge 自检图"`：端到端生成、上传、创建画布图片节点成功，返回 `prompt_id`、`resource_id`、`node_id`。
 6. 官方安装器：本机执行 `irm https://jimeng.jianying.com/canvas-cli/install.ps1 | iex` 成功更新 `dreamina-canvas` CLI 与官方 Skill。
 
-## 2026-12-30 升级：完整版 Qwen Image 2.1 支持验证
+## 2026-12-30 完整版支持与恢复 ComfyUI 官方默认参数
 
-用户新增完整版权重 `qwen_image_2.1_int8_convrot.safetensors` 并在 ComfyUI 保存了 4 个工作流。桥接升级为默认 `-Variant full`，优先读取 ComfyUI 工作流库并保留保存参数；`-Variant turbo` 保留固定 8 步快速模式。
+用户新增完整版权重 `qwen_image_2.1_int8_convrot.safetensors`。曾用用户自定义保存的 40 步 / 4MP 工作流验证过完整版 40 步 2048×2048 输出；之后用户删除了自定义保存工作流，决定回到 ComfyUI 官方默认参数（步数过多提升有限、耗时明显增加）。
 
-实际测试（RTX 4070 SUPER 12GB）：
+最终行为（当前代码）：
 
-- `bridge.ps1 -Kind t2i -Prompt ... -LocalOnly`（完整版保存工作流，**不传任何画幅/像素覆盖**）：读取 `D:\ComfyUI\user\default\workflows\image_qwen_image_2_1_t2i.json`，API 预览确认 `UNET=qwen_image_2.1_int8_convrot.safetensors`、`steps=40`、`cfg=1`、`euler/simple`、`aspect=1:1`、`megapixels=4`、`multiple=32`；实际输出 **2048×2048**，耗时约 151 秒。
-- `bridge.ps1 -Kind t2i -Variant full -Aspect 1:1 -Megapixels 1 -LocalOnly`：显式覆盖 1MP 的烟雾测试，输出 1024×1024，耗时约 28 秒（用于验证覆盖参数，**不是默认行为**）。
-- `bridge.ps1 -Kind edit -Prompt ... -InputImage <本地图> -LocalOnly`（完整版保存工作流，不传步数/分辨率覆盖）：读取 `D:\ComfyUI\user\default\workflows\image_qwen_image_2_1_image_edit.json`，API 预览确认完整版 `UNET`、`steps=40`、`cfg=1`；主图与第二参考图 `image_1/image_2` 均正确连接（单图时第二参考复用主图），输出 1024×1024，耗时约 88 秒，画面编辑效果正常。
-- `scripts/verify.ps1` 已检查 6 个模型文件和 4 个内置模板，本机全部 PASS（`RESULT: PASS`）。
-- 回归测试 `-Variant turbo -Kind t2i -LocalOnly`：仍走内置 Turbo 模板并成功生成（固定 8 步 `ManualSigmas`，Turbo 无 `steps` 可调字段）。
+- 默认 `-Variant full` **始终使用仓库内置固定版本官方完整版模板**，不会自动读取 ComfyUI `user/default/workflows` 下的本地保存工作流。
+- 只有显式 `-WorkflowPath <路径>` 才使用自定义工作流；只有显式 `-Aspect` / `-Megapixels` 才覆盖画幅/像素。
+- 实测（未传任何覆盖，本机 `D:\ComfyUI\user\default\workflows` 为空）：
+  - 完整版文生图：`source_workflow=<repo>\workflows\image_qwen_image_2_1_t2i.json`；API 预览确认 `UNET=qwen_image_2.1_int8_convrot.safetensors`、`steps=25`、`cfg=1`、`euler/simple`、`aspect=1:1`、`megapixels=1`、`multiple=8`；实际输出 **1024×1024**，耗时约 22 秒。
+  - 完整版图像编辑：`source_workflow=...\workflows\image_qwen_image_2_1_image_edit.json`；API 预览确认完整版 `UNET`、`steps=25`、`cfg=1`、`euler/simple`；输出 1024×1024（跟随主输入图），耗时约 63 秒；双图接线正常（传入主图时第二参考复用主图）。
+  - `scripts/verify.ps1`：6 个模型文件、4 个内置模板全部 PASS，`RESULT: PASS`。
+- `-Variant turbo` 保留内置官方 Turbo 模板（固定 8 步 `ManualSigmas`，Turbo 无 `steps` 可调字段；文生图默认 1MP/1:1），回归测试通过。
 
-说明：完整版 4MP/40 步和编辑 40 步来自用户当前保存的工作流参数；仓库内置的官方回退完整版模板默认是 25 步/1MP。桥接不写死步数，只读取并沿用工作流保存值。
+说明：完整版官方默认模板为 25 步、CFG 1、euler/simple、1MP；之前测试过的 40 步 / 4MP / 2048×2048 属于已删除的自定义工作流行为。现在默认稳定回到官方默认参数。
 
 ## 尚未验证 / 限制
 
 - **尚未在全新的空白 Windows 虚拟机或 Windows Sandbox 中从零跑完整个 `bootstrap.ps1`**：本机实测的是一次性脚本在已有部分组件时的复用与启动路径；从零安装 `uv`、`uv tool install`、`comfy install` 与模型下载分支已编写但未在干净机验证。首次给其他用户用之前建议先在干净 Windows 环境跑一遍。
 - Windows PowerShell 5.1 未单独实测。
 - macOS / Linux 未支持，脚本中也没有伪造跨平台成功结果。
-- 多输入图编辑（图1 + 图2）未封装到 `bridge.ps1`；它当前只支持单张 `-InputImage`。多图编辑可在 ComfyUI 中使用官方模板/节点扩展。
+- 完整版双参考图可通过 `-InputImage` + `-ReferenceImage` 传入；未传 `-ReferenceImage` 时第二参考复用主图。更多图（超过 2 张）的自动注入未封装，需在 ComfyUI 中编辑工作流或后续扩展。
 - Dreamina 登录授权依赖用户本人在浏览器完成；脚本不会、也不应自动绕过。
 - 模型下载分支依赖 Hugging Face 或所配置镜像的网络可达性。
 - 本次端到端测试中，一个历史画布返回 `The canvas is unavailable`；已在当前账号下新建临时自检画布验证上传链路，因此公开文档不记录任何个人画布 ID。实际使用时 projectId 必须由使用者按当前账号可用画布传入。

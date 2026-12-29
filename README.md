@@ -26,16 +26,11 @@ scripts/bridge.ps1  ── 改工作流参数 ──▶ comfy run（本机 Comfy
 
 | 模式 | 引擎 | 说明 |
 | --- | --- | --- |
-| `-Kind t2i` | Qwen Image 2.1 完整版（默认，读取你在 ComfyUI 保存的工作流） | 文生图；保留保存的步数、CFG、分辨率等参数。本机示例为 **40 步、4MP、2048×2048 直出** |
-| `-Kind edit` | Qwen Image 2.1 完整版（默认） | 指令编辑；保留保存的参数（本机示例为 40 步）。支持主输入图及可选第二参考图 |
+| `-Kind t2i` | Qwen Image 2.1 完整版（默认，仓库内置官方模板） | 文生图；使用 ComfyUI 官方默认参数：**25 步、CFG 1、euler/simple、1MP（1:1 约 1024×1024）** |
+| `-Kind edit` | Qwen Image 2.1 完整版（默认，仓库内置官方模板） | 指令编辑；官方默认 25 步、CFG 1，输出尺寸跟随主输入图；支持主输入图及可选第二参考图 |
 | `-Kind t2i/edit -Variant turbo` | Qwen Image 2.1 Turbo | 固定 8 步 `ManualSigmas`，速度快；Turbo 没有可调步数 |
 
-完整版（`-Variant full`）优先读取 ComfyUI 工作流库中的：
-
-- `user/default/workflows/image_qwen_image_2_1_t2i.json`
-- `user/default/workflows/image_qwen_image_2_1_image_edit.json`
-
-因此你在 ComfyUI 里修改并保存的参数会**原样生效**；如果找不到保存的工作流，才回退到仓库 `workflows/` 内置的官方完整版模板。也可以传 `-WorkflowPath <路径>` 指定自定义工作流文件。
+默认 `-Variant full` **始终使用仓库 `workflows/` 下固定版本的 ComfyUI 官方完整版模板**，参数为官方默认值（25 步、CFG 1、euler/simple、文生图 1MP / 1:1），不会自动读取你本地新增或修改过的已保存工作流，避免参数漂移。需要自定义工作流或自定义参数时，请把对应 JSON 路径传给 `-WorkflowPath <路径>`。
 
 ## 环境要求
 
@@ -123,11 +118,11 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bridge.ps1 `
   -Title "阅读角落"
 ```
 
-`-Aspect` 支持：`1:1`、`3:4`、`2:3`、`4:3`、`3:2`、`16:9`、`9:16`、`21:9`。**不传 `-Aspect` / `-Megapixels` 时沿用工作流自身保存的设置**；只有显式传入才覆盖对应字段。例如你的完整版文生图保存为 1:1、4MP，直接运行就会直出 2048×2048，不需要再传画幅参数。
+`-Aspect` 支持：`1:1`、`3:4`、`2:3`、`4:3`、`3:2`、`16:9`、`9:16`、`21:9`。**不传 `-Aspect` / `-Megapixels` 时沿用所选工作流的自身设置**：默认完整版官方模板为 1:1、1MP、8 倍数；如果显式传 `-WorkflowPath` 指向自定义工作流，则保留该自定义工作流的原值。只有显式传入才覆盖对应字段。
 
 其他可选参数：
 
-- `-Variant full|turbo`：默认 `full`；`-Variant turbo` 走内置 Turbo 模板（固定 8 步）
+- `-Variant full|turbo`：默认 `full`（官方默认完整版模板，25 步/1MP）；`-Variant turbo` 走内置 Turbo 模板（固定 8 步/1MP）
 - `-WorkflowPath <路径>`：指定任意兼容的 ComfyUI 工作流文件覆盖默认选择
 - `-Megapixels 1`：强制降为 1MP 做快速测试（仅在显式传入时生效）
 

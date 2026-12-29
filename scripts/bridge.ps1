@@ -138,7 +138,6 @@ function Resolve-BridgeTemplatePath {
         [Parameter(Mandatory = $true)][string]$Kind,
         [Parameter(Mandatory = $true)][string]$Variant,
         [string]$ExplicitPath = '',
-        [string]$Workspace = '',
         [Parameter(Mandatory = $true)][string]$RepoRoot
     )
     if (-not [string]::IsNullOrWhiteSpace($ExplicitPath)) {
@@ -148,14 +147,9 @@ function Resolve-BridgeTemplatePath {
     }
     if ($Variant -eq 'full') {
         if ($Kind -eq 't2i') { $fileName = 'image_qwen_image_2_1_t2i.json' } else { $fileName = 'image_qwen_image_2_1_image_edit.json' }
-        if (-not [string]::IsNullOrWhiteSpace($Workspace)) {
-            $savedDir = Join-Path (Join-Path (Join-Path $Workspace 'user') 'default') 'workflows'
-            $savedPath = Join-Path $savedDir $fileName
-            if (Test-Path -LiteralPath $savedPath) { return $savedPath }
-        }
         $bundled = Join-Path (Join-Path $RepoRoot 'workflows') $fileName
         if (Test-Path -LiteralPath $bundled) { return $bundled }
-        throw "Full Qwen workflow '$fileName' was not found in the ComfyUI saved workflows or the kit's workflows folder. Save the official full template in ComfyUI or pass -WorkflowPath."
+        throw "Bundled official full Qwen workflow '$fileName' was not found in the kit's workflows folder."
     }
     if ($Kind -eq 't2i') { $fileName = 'image_qwen_image_2_1_turbo_t2i.json' } else { $fileName = 'image_qwen_image_2_1_turbo_image_edit.json' }
     $bundledTurbo = Join-Path (Join-Path $RepoRoot 'workflows') $fileName
@@ -235,7 +229,7 @@ function Invoke-BridgeMain {
         }
     }
 
-    $WorkflowPath = Resolve-BridgeTemplatePath -Kind $Kind -Variant $Variant -ExplicitPath $WorkflowPath -Workspace $workspace -RepoRoot $repoRoot
+    $WorkflowPath = Resolve-BridgeTemplatePath -Kind $Kind -Variant $Variant -ExplicitPath $WorkflowPath -RepoRoot $repoRoot
     Write-KitLog "Using $Variant workflow: $WorkflowPath" 'INFO'
 
     $runDir = Join-Path (Get-KitStateDir) 'runs'

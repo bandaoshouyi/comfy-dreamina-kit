@@ -76,6 +76,18 @@ comfy logs
 
 本仓库固定版本的官方模板同时包含 `widgets_values` 与 `widgets_values_named`，`bridge.ps1` 已同步修改两者，并针对 t2i 与 edit 使用了正确的提示词索引。若报 `Template does not contain ...` 或节点校验错误，可能是模板文件被替换/改坏：用 `git status` 检查 `workflows/`，通过 `git checkout -- workflows/` 恢复固定版本。
 
+## 8.1 完整版为什么输出 1024 而不是 2048？
+
+完整版（`-Variant full`，默认）会读取 ComfyUI 保存的工作流并保留其参数。只要不显式传 `-Aspect` / `-Megapixels`，保存的 1:1、4MP、32 倍数、40 步就会原样生效，输出为 2048×2048。
+
+只有显式传了 `-Megapixels 1`（或把保存的工作流改为 1MP）才会得到约 1024×1024。快速烟雾测试时曾用 `-Megapixels 1` 覆盖，这是测试参数，不是默认行为。`-Variant turbo` 是固定 8 步的快速版，与完整版 40 步无关。
+
+查看某次实际提交的模型/步数/分辨率：检查 `%LOCALAPPDATA%\comfy-dreamina-kit\runs\` 下对应 `*.stdout.ndjson` 中的 `prompt_preview`，或直接确认保存的 ComfyUI 工作流中的 `ResolutionSelector`、`steps` 字段。
+
+## 8.2 完整版编辑的两个输入图怎么用？
+
+完整版 Image Edit 模板包含主图 `LoadImage 470`（`image_1`）和可选第二参考图 `LoadImage 475`（`image_2`）。`bridge.ps1 -Kind edit -InputImage <主图>` 默认把第二参考图也指向主图，保证单图编辑能运行；如需图生图换装等双参考图场景，可加 `-ReferenceImage <第二张图>`。
+
 ## 9. `bridge.ps1` 上传前失败但提示没有 JSON
 
 当 `dreamina-canvas` 返回错误时，错误 JSON 在 stderr。`bridge.ps1` 现在会合并捕获 stderr 并把关键信息写到 stderr 日志中，同时保留本地图片。检查 stderr 的 `[ERROR]` 行，以及 `%LOCALAPPDATA%\comfy-dreamina-kit\runs\` 下对应的日志文件。

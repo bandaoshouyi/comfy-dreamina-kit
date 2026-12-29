@@ -4,9 +4,11 @@ param(
     [Parameter(Mandatory = $true)][string]$Prompt,
     [string]$ProjectId = '',
     [string]$Title = '',
-    [ValidateSet('1:1', '3:4', '2:3', '4:3', '3:2', '16:9', '9:16', '21:9')][string]$Aspect = '1:1',
-    [double]$Megapixels = 1.0,
+    [ValidateSet('full', 'turbo')][string]$Variant = 'full',
+    [string]$Aspect = '',
+    [double]$Megapixels = 0,
     [string]$InputImage = '',
+    [string]$ReferenceImage = '',
     [string]$OutputDir = '',
     [string]$WorkflowPath = '',
     [string]$ComfyWorkspace = '',
@@ -53,9 +55,10 @@ function Resolve-BridgeWorkflow {
         [Parameter(Mandatory = $true)][string]$Kind,
         [Parameter(Mandatory = $true)][string]$Prompt,
         [Parameter(Mandatory = $true)][string]$OutputPath,
-        [string]$Aspect = '1:1',
-        [double]$Megapixels = 1.0,
-        [string]$UploadedImageName = ''
+        [string]$Aspect = '',
+        [double]$Megapixels = 0,
+        [string]$UploadedImageName = '',
+        [string]$UploadedReferenceName = ''
     )
     if (-not (Test-Path -LiteralPath $TemplatePath)) {
         throw "Workflow template not found: $TemplatePath"
@@ -72,8 +75,15 @@ function Resolve-BridgeWorkflow {
     if ($Kind -eq 't2i') {
         $resNode = $json.nodes | Where-Object { [int]$_.id -eq 13 } | Select-Object -First 1
         if (-not $resNode) { throw 'T2I template does not contain ResolutionSelector node 13.' }
-        Set-BridgeWidget -Node $resNode -Index 0 -Name 'aspect_ratio' -Value (Get-KitAspectOption -Aspect $Aspect)
-        Set-BridgeWidget -Node $resNode -Index 1 -Name 'megapixels' -Value $Megapixels
+        # Only override when explicitly requested; otherwise keep the saved
+        # workflow's own resolution settings (for the full workflow this may be
+        # 1:1 at 4 megapixels, while Turbo defaults to 1 megapixel).
+        if (-not [string]::IsNullOrWhiteSpace($Aspect)) {
+            Set-BridgeWidget -Node $resNode -Index 0 -Name 'aspect_ratio' -Value (Get-KitAspectOption -Aspect $Aspect)
+        }
+        if ($Megapixels -gt 0) {
+            Set-BridgeWidget -Node $resNode -Index 1 -Name 'megapixels' -Value $Megapixels
+        }
     } else {
         if ([string]::IsNullOrWhiteSpace($UploadedImageName)) {
             throw 'Edit mode requires an uploaded input image name.'
@@ -81,6 +91,15 @@ function Resolve-BridgeWorkflow {
         $imageNode = $json.nodes | Where-Object { [int]$_.id -eq 470 } | Select-Object -First 1
         if (-not $imageNode) { throw 'Edit template does not contain LoadImage node 470.' }
         Set-BridgeWidget -Node $imageNode -Index 0 -Name 'image' -Value $UploadedImageName
+        # The full Image Edit template also has LoadImage node 475 (image_2).
+        # Use an explicit ReferenceImage when supplied; otherwise reuse image_1
+        # so single-input edits remain runnable without a missing example asset.
+        $refNode = $json.nodes | Where-Object { [int]$_.id -eq 475 } | Select-Object -First 1
+        if ($refNode) {
+            $secondaryName = $UploadedImageName
+            if (-not [string]::IsNullOrWhiteSpace($UploadedReferenceName)) { $secondaryName = $UploadedReferenceName }
+            Set-BridgeWidget -Node $refNode -Index 0 -Name 'image' -Value $secondaryName
+        }
     }
 
     $saveNode = $json.nodes | Where-Object { [int]$_.id -eq 461 } | Select-Object -First 1
@@ -88,6 +107,60 @@ function Resolve-BridgeWorkflow {
 
     $serialized = $json | ConvertTo-Json -Depth 100
     Write-KitUtf8NoBom -Path $OutputPath -Text $serialized
+}
+
+function Send-BridgeImageUpload {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [Parameter(Mandatory = $true)][string]$BaseUrl
+    )
+    $inputFull = [System.IO.Path]::GetFullPath($FilePath)
+    if (-not (Test-Path -LiteralPath $inputFull)) { throw "Input image not found: $inputFull" }
+    $curl = (Get-Command curl.exe -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    if (-not $curl) { throw 'curl.exe is required for uploading edit images (included with Windows 10/11).' }
+    $uploadUrl = $BaseUrl.TrimEnd('/') + '/upload/image'
+    Write-KitLog "Uploading image to ComfyUI: $inputFull" 'INFO'
+    $upCap = Invoke-KitCapture -FilePath $curl -ArgumentList @('-sS', '-X', 'POST', '-F', "image=@$inputFull", '-F', 'type=input', '-F', 'overwrite=true', $uploadUrl) -MergeStderr
+    if ($upCap.ExitCode -ne 0) { throw "ComfyUI input upload failed (curl exit $($upCap.ExitCode)): $($upCap.Output)" }
+    try {
+        $uploadJson = $upCap.Output | ConvertFrom-Json
+    } catch {
+        throw "ComfyUI input upload returned non-JSON: $($upCap.Output)"
+    }
+    $uploadedName = [string]$uploadJson.name
+    if (-not $uploadedName) { throw "ComfyUI input upload returned no filename: $($upCap.Output)" }
+    Write-KitLog "Uploaded image as: $uploadedName" 'INFO'
+    return $uploadedName
+}
+
+function Resolve-BridgeTemplatePath {
+    param(
+        [Parameter(Mandatory = $true)][string]$Kind,
+        [Parameter(Mandatory = $true)][string]$Variant,
+        [string]$ExplicitPath = '',
+        [string]$Workspace = '',
+        [Parameter(Mandatory = $true)][string]$RepoRoot
+    )
+    if (-not [string]::IsNullOrWhiteSpace($ExplicitPath)) {
+        $resolved = [System.IO.Path]::GetFullPath($ExplicitPath)
+        if (-not (Test-Path -LiteralPath $resolved)) { throw "Workflow not found: $resolved" }
+        return $resolved
+    }
+    if ($Variant -eq 'full') {
+        if ($Kind -eq 't2i') { $fileName = 'image_qwen_image_2_1_t2i.json' } else { $fileName = 'image_qwen_image_2_1_image_edit.json' }
+        if (-not [string]::IsNullOrWhiteSpace($Workspace)) {
+            $savedDir = Join-Path (Join-Path (Join-Path $Workspace 'user') 'default') 'workflows'
+            $savedPath = Join-Path $savedDir $fileName
+            if (Test-Path -LiteralPath $savedPath) { return $savedPath }
+        }
+        $bundled = Join-Path (Join-Path $RepoRoot 'workflows') $fileName
+        if (Test-Path -LiteralPath $bundled) { return $bundled }
+        throw "Full Qwen workflow '$fileName' was not found in the ComfyUI saved workflows or the kit's workflows folder. Save the official full template in ComfyUI or pass -WorkflowPath."
+    }
+    if ($Kind -eq 't2i') { $fileName = 'image_qwen_image_2_1_turbo_t2i.json' } else { $fileName = 'image_qwen_image_2_1_turbo_image_edit.json' }
+    $bundledTurbo = Join-Path (Join-Path $RepoRoot 'workflows') $fileName
+    if (-not (Test-Path -LiteralPath $bundledTurbo)) { throw "Bundled Turbo workflow not found: $bundledTurbo" }
+    return $bundledTurbo
 }
 
 function Invoke-BridgeMain {
@@ -100,6 +173,8 @@ function Invoke-BridgeMain {
     if ($Kind -eq 'edit' -and [string]::IsNullOrWhiteSpace($InputImage)) {
         throw 'InputImage is required for -Kind edit.'
     }
+    if (-not [string]::IsNullOrWhiteSpace($Aspect)) { $null = Get-KitAspectOption -Aspect $Aspect }
+    if ($Megapixels -lt 0) { throw 'Megapixels must be zero (keep workflow value) or a positive number.' }
 
     $comfy = $null
     if ($config -and $config.comfyExe -and (Test-Path -LiteralPath $config.comfyExe)) { $comfy = [string]$config.comfyExe }
@@ -152,33 +227,16 @@ function Invoke-BridgeMain {
     }
 
     $uploadedImageName = ''
+    $uploadedReferenceName = ''
     if ($Kind -eq 'edit') {
-        $inputFull = [System.IO.Path]::GetFullPath($InputImage)
-        if (-not (Test-Path -LiteralPath $inputFull)) { throw "InputImage not found: $inputFull" }
-        $curl = (Get-Command curl.exe -ErrorAction SilentlyContinue | Select-Object -First 1).Source
-        if (-not $curl) { throw 'curl.exe is required for uploading the edit input image (included with Windows 10/11).' }
-        $uploadUrl = $ComfyUrl.TrimEnd('/') + '/upload/image'
-        Write-KitLog "Uploading input image to ComfyUI: $inputFull" 'INFO'
-        $upCap = Invoke-KitCapture -FilePath $curl -ArgumentList @('-sS', '-X', 'POST', '-F', "image=@$inputFull", '-F', 'type=input', '-F', 'overwrite=true', $uploadUrl) -MergeStderr
-        if ($upCap.ExitCode -ne 0) { throw "ComfyUI input upload failed (curl exit $($upCap.ExitCode)): $($upCap.Output)" }
-        try {
-            $uploadJson = $upCap.Output | ConvertFrom-Json
-        } catch {
-            throw "ComfyUI input upload returned non-JSON: $($upCap.Output)"
+        $uploadedImageName = Send-BridgeImageUpload -FilePath $InputImage -BaseUrl $ComfyUrl
+        if (-not [string]::IsNullOrWhiteSpace($ReferenceImage)) {
+            $uploadedReferenceName = Send-BridgeImageUpload -FilePath $ReferenceImage -BaseUrl $ComfyUrl
         }
-        $uploadedImageName = [string]$uploadJson.name
-        if (-not $uploadedImageName) { throw "ComfyUI input upload returned no filename: $($upCap.Output)" }
-        Write-KitLog "Uploaded input image as: $uploadedImageName" 'INFO'
     }
 
-    if ([string]::IsNullOrWhiteSpace($WorkflowPath)) {
-        if ($Kind -eq 't2i') {
-            $WorkflowPath = Join-Path (Join-Path $repoRoot 'workflows') 'image_qwen_image_2_1_turbo_t2i.json'
-        } else {
-            $WorkflowPath = Join-Path (Join-Path $repoRoot 'workflows') 'image_qwen_image_2_1_turbo_image_edit.json'
-        }
-    }
-    $WorkflowPath = [System.IO.Path]::GetFullPath($WorkflowPath)
+    $WorkflowPath = Resolve-BridgeTemplatePath -Kind $Kind -Variant $Variant -ExplicitPath $WorkflowPath -Workspace $workspace -RepoRoot $repoRoot
+    Write-KitLog "Using $Variant workflow: $WorkflowPath" 'INFO'
 
     $runDir = Join-Path (Get-KitStateDir) 'runs'
     Ensure-KitDirectory -Path $runDir
@@ -188,14 +246,14 @@ function Invoke-BridgeMain {
     $stderrLog = Join-Path $runDir "$baseName.stderr.log"
 
     Resolve-BridgeWorkflow -TemplatePath $WorkflowPath -Kind $Kind -Prompt $Prompt -OutputPath $preparedPath `
-        -Aspect $Aspect -Megapixels $Megapixels -UploadedImageName $uploadedImageName
+        -Aspect $Aspect -Megapixels $Megapixels -UploadedImageName $uploadedImageName -UploadedReferenceName $uploadedReferenceName
     Write-KitLog "Prepared workflow: $preparedPath" 'INFO'
 
     $comfyArgs = @()
     if ($workspace) { $comfyArgs += @('--workspace', $workspace) }
     $comfyArgs += @('run', '--workflow', $preparedPath, '--wait', '--json', '--timeout', [string]$TimeoutSeconds, '--output-node-ids', '461')
 
-    Write-KitLog "Running local ComfyUI workflow ($Kind)..." 'INFO'
+    Write-KitLog "Running local ComfyUI workflow ($Kind/$Variant)..." 'INFO'
     & $comfy @comfyArgs 2> $stderrLog | Out-File -FilePath $stdoutLog -Encoding utf8
     $runExit = $LASTEXITCODE
 
@@ -312,12 +370,14 @@ function Invoke-BridgeMain {
     $result = [ordered]@{
         ok             = $true
         kind           = $Kind
+        variant        = $Variant
         prompt_id      = $promptId
         image_path     = $localPath
         title          = $Title
         project_id     = if ($LocalOnly) { $null } else { $ProjectId }
         resource_id    = $resourceId
         node_id        = $nodeId
+        source_workflow = $WorkflowPath
         workflow_path  = $preparedPath
         log_path       = $stdoutLog
     }

@@ -143,6 +143,7 @@ function Get-KitModelManifest {
     param([string]$BaseUrl = 'https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main')
     $base = $BaseUrl.TrimEnd('/')
     $items = @(
+        @{ Type = 'diffusion_models'; Name = 'qwen_image_2.1_int8_convrot.safetensors' },
         @{ Type = 'diffusion_models'; Name = 'qwen_image_2.1_turbo_int8_convrot.safetensors' },
         @{ Type = 'text_encoders';    Name = 'qwen3vl_8b_int8_convrot.safetensors' },
         @{ Type = 'text_encoders';    Name = 'qwen3.5_9b_qwen_image_2.1_pe_t2i.int8_convrot.safetensors' },

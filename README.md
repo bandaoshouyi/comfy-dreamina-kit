@@ -22,18 +22,26 @@ scripts/bridge.ps1  ── 改工作流参数 ──▶ comfy run（本机 Comfy
       └──────── dreamina-canvas resource upload / node create image ──▶ 即梦画布
 ```
 
-支持两种模式：
+支持两种模式，默认使用完整版 Qwen Image 2.1（`-Variant full`），也保留 Turbo 快速版（`-Variant turbo`）：
 
 | 模式 | 引擎 | 说明 |
 | --- | --- | --- |
-| `-Kind t2i` | Qwen Image 2.1 Turbo（8 步） | 文生图，可选 8 种画幅 |
-| `-Kind edit` | Qwen Image 2.1 Turbo Image Edit | 单张输入图片的指令编辑，如换衣服、换背景、改局部 |
+| `-Kind t2i` | Qwen Image 2.1 完整版（默认，读取你在 ComfyUI 保存的工作流） | 文生图；保留保存的步数、CFG、分辨率等参数。本机示例为 **40 步、4MP、2048×2048 直出** |
+| `-Kind edit` | Qwen Image 2.1 完整版（默认） | 指令编辑；保留保存的参数（本机示例为 40 步）。支持主输入图及可选第二参考图 |
+| `-Kind t2i/edit -Variant turbo` | Qwen Image 2.1 Turbo | 固定 8 步 `ManualSigmas`，速度快；Turbo 没有可调步数 |
+
+完整版（`-Variant full`）优先读取 ComfyUI 工作流库中的：
+
+- `user/default/workflows/image_qwen_image_2_1_t2i.json`
+- `user/default/workflows/image_qwen_image_2_1_image_edit.json`
+
+因此你在 ComfyUI 里修改并保存的参数会**原样生效**；如果找不到保存的工作流，才回退到仓库 `workflows/` 内置的官方完整版模板。也可以传 `-WorkflowPath <路径>` 指定自定义工作流文件。
 
 ## 环境要求
 
 - Windows 10/11 x64，PowerShell 5.1+ 或 PowerShell 7+（建议 PowerShell 7）
 - NVIDIA 显卡（推荐 12GB+ 显存；也可 `-Gpu Cpu` 但非常慢）
-- 16GB+ 内存；至少约 **35GB 空余磁盘**用于 Qwen Image 2.1 Turbo 必要权重，另加 ComfyUI 本身
+- 16GB+ 内存；至少约 **42GB 空余磁盘**用于完整版 + Turbo 必要权重（diffusion、text encoders、VAE），另加 ComfyUI 本身
 - 能访问 GitHub / PyPI / Hugging Face / `jimeng.jianying.com`；模型下载可切换 `-ModelBaseUrl`（见下文）
 - 一个能完成浏览器登录授权的即梦账号；生成任务消耗的是本机 GPU，不使用即梦内置生图
 - 注意：图片最终会上传到即梦云服务，不是纯本地流程
@@ -60,7 +68,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 2. 安装或复用 `comfy-cli`（以及可选的 `comfy-mcp`）
 3. 运行即梦官方 Windows 安装脚本，安装或更新 `dreamina-canvas` CLI 和官方 Skill
 4. 探测或安装 ComfyUI（默认版本 `0.50.0`；已有工作区会直接复用）
-5. 下载固定版本的 Qwen Image 2.1 Turbo 所需模型（已存在则跳过）
+5. 下载固定版本的 Qwen Image 2.1（完整版 + Turbo）所需模型（已存在则跳过）
 6. 启动本机 ComfyUI 后台服务（`http://127.0.0.1:8188`）
 7. 写入本地非敏感配置 `%LOCALAPPDATA%\comfy-dreamina-kit\config.json`
 8. 检查即梦登录状态；未登录时提示人工授权，不会自动登录或伪造凭据
@@ -115,7 +123,13 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bridge.ps1 `
   -Title "阅读角落"
 ```
 
-`-Aspect` 支持：`1:1`、`3:4`、`2:3`、`4:3`、`3:2`、`16:9`、`9:16`、`21:9`。默认 `1:1`，默认 1.0 百万像素（`-Megapixels` 可调）。
+`-Aspect` 支持：`1:1`、`3:4`、`2:3`、`4:3`、`3:2`、`16:9`、`9:16`、`21:9`。**不传 `-Aspect` / `-Megapixels` 时沿用工作流自身保存的设置**；只有显式传入才覆盖对应字段。例如你的完整版文生图保存为 1:1、4MP，直接运行就会直出 2048×2048，不需要再传画幅参数。
+
+其他可选参数：
+
+- `-Variant full|turbo`：默认 `full`；`-Variant turbo` 走内置 Turbo 模板（固定 8 步）
+- `-WorkflowPath <路径>`：指定任意兼容的 ComfyUI 工作流文件覆盖默认选择
+- `-Megapixels 1`：强制降为 1MP 做快速测试（仅在显式传入时生效）
 
 ### 图像编辑到画布
 
@@ -128,7 +142,16 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bridge.ps1 `
   -Title "秋日窗景"
 ```
 
-编辑模式支持单张输入图，输出尺寸默认跟输入图一致。需要多参考图或更复杂编辑时，可在 ComfyUI 中打开 `workflows/image_qwen_image_2_1_turbo_image_edit.json` 修改。
+编辑模式使用 `-InputImage` 作为主图（`LoadImage 470`）；完整版模板若还有第二参考图（`LoadImage 475`），可用 `-ReferenceImage <第二张图>` 传入，不传时会复用主图，确保单图编辑也能直接运行。输出尺寸默认跟主输入图一致。
+
+编辑示例增加第二参考图：
+
+```powershell
+.\scripts\bridge.ps1 -Kind edit -Variant full `
+  -InputImage "C:\path\to\person.png" -ReferenceImage "C:\path\to\reference.png" `
+  -Prompt "把第二张图的服装穿到第一张图人物身上，保持人物和姿势不变" `
+  -ProjectId "<你的即梦画布ID>" -Title "换装编辑"
+```
 
 ### 只生成本地、不上传画布
 

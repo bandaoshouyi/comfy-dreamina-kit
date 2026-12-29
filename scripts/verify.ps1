@@ -99,7 +99,9 @@ if (Test-KitComfyServer -BaseUrl $comfyUrl) {
 # ---------------------------------------------------------------
 $templateChecks = @(
     @{ File = 'image_qwen_image_2_1_turbo_t2i.json'; Nodes = @(13, 459, 461); Label = 't2i workflow' },
-    @{ File = 'image_qwen_image_2_1_turbo_image_edit.json'; Nodes = @(459, 461, 470); Label = 'edit workflow' }
+    @{ File = 'image_qwen_image_2_1_turbo_image_edit.json'; Nodes = @(459, 461, 470); Label = 'edit workflow' },
+    @{ File = 'image_qwen_image_2_1_t2i.json'; Nodes = @(13, 459, 461); Label = 'full t2i workflow' },
+    @{ File = 'image_qwen_image_2_1_image_edit.json'; Nodes = @(459, 461, 470); Label = 'full edit workflow' }
 )
 foreach ($check in $templateChecks) {
     $path = Join-Path (Join-Path $repoRoot 'workflows') $check.File
@@ -134,9 +136,9 @@ if ($workspace) {
         }
     }
     if ($missing.Count -eq 0) {
-        Add-CheckResult 'Qwen Image 2.1 Turbo weights' 'PASS' ("{0}/{0} files present" -f $models.Count)
+        Add-CheckResult 'Qwen Image 2.1 weights' 'PASS' ("{0}/{0} files present" -f $models.Count)
     } else {
-        Add-CheckResult 'Qwen Image 2.1 Turbo weights' 'FAIL' ("missing: " + ($missing -join ', '))
+        Add-CheckResult 'Qwen Image 2.1 weights' 'FAIL' ("missing: " + ($missing -join ', '))
     }
 }
 

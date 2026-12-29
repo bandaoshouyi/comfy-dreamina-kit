@@ -44,11 +44,13 @@
 
 先确认用户已给目标画布 ID（`projectId`）；没给就询问，或让用户提供已有画布 ID。不要猜测 ID。仅本地生成时使用 `-LocalOnly`。
 
+默认使用完整版 Qwen Image 2.1（`-Variant full`），会读取 ComfyUI 工作流库里保存的完整版工作流并保留其参数（步骤、CFG、分辨率等，用户当前保存为 40 步、4MP、2048×2048 直出）。只有显式传 `-Aspect` / `-Megapixels` 才会覆盖画幅/像素；`-Variant turbo` 使用固定 8 步的 Turbo 模板。
+
 ### 文生图
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bridge.ps1 `
-  -Kind t2i -Prompt "<用户提示词>" -Aspect 3:4 `
+  -Kind t2i -Prompt "<用户提示词>" `
   -ProjectId "<画布ID>" -Title "<图片标题>"
 ```
 
@@ -59,6 +61,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bridge.ps1 `
   -Kind edit -InputImage "<输入图绝对路径>" -Prompt "<编辑指令>" `
   -ProjectId "<画布ID>" -Title "<图片标题>"
 ```
+
+如果用户要求完整版多参考图编辑，可额外加 `-ReferenceImage "<第二张图绝对路径>"`。需要快速预览版时加 `-Variant turbo`（固定 8 步，不能调步数）。
 
 执行要点：
 
@@ -75,7 +79,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bridge.ps1 `
 - 常见 `verify.ps1` 结果：
   - `Dreamina authorization` FAIL → 让用户完成 `dreamina-canvas auth login`
   - `ComfyUI server` FAIL → 可运行 `.\scripts\bootstrap.ps1 -SkipModels` 或 `comfy --workspace <工作区> launch --background`
-  - `Qwen Image 2.1 Turbo weights` FAIL → 重跑 `bootstrap.ps1`（可加 `-ModelBaseUrl` 镜像）
+  - `Qwen Image 2.1 weights` FAIL → 重跑 `bootstrap.ps1`（可加 `-ModelBaseUrl` 镜像）
   - `comfy-cli executable` FAIL → 重跑 `bootstrap.ps1`
 
 ## 画布不可用

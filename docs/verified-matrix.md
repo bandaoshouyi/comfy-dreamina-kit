@@ -11,7 +11,7 @@
 - comfy-cli：1.33.0
 - comfy-mcp：0.14.0（可选，桥接脚本不依赖）
 - dreamina-canvas CLI：1.6.1（commit `be699c4e`，2026-12-23 构建）
-- 模型：Comfy-Org/Qwen-Image-2.1 Turbo int8 系列（diffusion / text encoders / VAE）
+- 模型：Comfy-Org/Qwen-Image-2.1 完整版 + Turbo int8 系列（diffusion / text encoders / VAE）
 - 固定工作流：Comfy-Org/workflow_templates `0b7d926a3ea5e40a26e930dae06813d79c572b45`
 
 ## 已实际跑通
@@ -22,6 +22,20 @@
 4. `scripts/bridge.ps1 -Kind edit -InputImage <本地图片> -LocalOnly`：本机完成指令编辑（窗外景色换成红枫林，室内陈设保持不变），成功下载。
 5. `scripts/bridge.ps1 -Kind t2i -ProjectId <画布项目> -Title "Bridge 自检图"`：端到端生成、上传、创建画布图片节点成功，返回 `prompt_id`、`resource_id`、`node_id`。
 6. 官方安装器：本机执行 `irm https://jimeng.jianying.com/canvas-cli/install.ps1 | iex` 成功更新 `dreamina-canvas` CLI 与官方 Skill。
+
+## 2026-12-30 升级：完整版 Qwen Image 2.1 支持验证
+
+用户新增完整版权重 `qwen_image_2.1_int8_convrot.safetensors` 并在 ComfyUI 保存了 4 个工作流。桥接升级为默认 `-Variant full`，优先读取 ComfyUI 工作流库并保留保存参数；`-Variant turbo` 保留固定 8 步快速模式。
+
+实际测试（RTX 4070 SUPER 12GB）：
+
+- `bridge.ps1 -Kind t2i -Prompt ... -LocalOnly`（完整版保存工作流，**不传任何画幅/像素覆盖**）：读取 `D:\ComfyUI\user\default\workflows\image_qwen_image_2_1_t2i.json`，API 预览确认 `UNET=qwen_image_2.1_int8_convrot.safetensors`、`steps=40`、`cfg=1`、`euler/simple`、`aspect=1:1`、`megapixels=4`、`multiple=32`；实际输出 **2048×2048**，耗时约 151 秒。
+- `bridge.ps1 -Kind t2i -Variant full -Aspect 1:1 -Megapixels 1 -LocalOnly`：显式覆盖 1MP 的烟雾测试，输出 1024×1024，耗时约 28 秒（用于验证覆盖参数，**不是默认行为**）。
+- `bridge.ps1 -Kind edit -Prompt ... -InputImage <本地图> -LocalOnly`（完整版保存工作流，不传步数/分辨率覆盖）：读取 `D:\ComfyUI\user\default\workflows\image_qwen_image_2_1_image_edit.json`，API 预览确认完整版 `UNET`、`steps=40`、`cfg=1`；主图与第二参考图 `image_1/image_2` 均正确连接（单图时第二参考复用主图），输出 1024×1024，耗时约 88 秒，画面编辑效果正常。
+- `scripts/verify.ps1` 已检查 6 个模型文件和 4 个内置模板，本机全部 PASS（`RESULT: PASS`）。
+- 回归测试 `-Variant turbo -Kind t2i -LocalOnly`：仍走内置 Turbo 模板并成功生成（固定 8 步 `ManualSigmas`，Turbo 无 `steps` 可调字段）。
+
+说明：完整版 4MP/40 步和编辑 40 步来自用户当前保存的工作流参数；仓库内置的官方回退完整版模板默认是 25 步/1MP。桥接不写死步数，只读取并沿用工作流保存值。
 
 ## 尚未验证 / 限制
 
